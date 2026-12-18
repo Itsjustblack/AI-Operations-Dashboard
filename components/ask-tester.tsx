@@ -54,7 +54,9 @@ export function AskTester({ runId, periodLabel, generatedAt }: { runId: string; 
   const endRef = useRef<HTMLDivElement>(null);
 
   // Keeps the newest message in view.
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [turns]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [turns]);
 
   const ask = (q: string) => {
     if (pending) return;
