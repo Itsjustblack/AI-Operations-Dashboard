@@ -1,5 +1,5 @@
-export const money = (n: number | null) =>
-  n === null ? "n/a" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(n));
+// Amounts have no stated currency, so no symbol: 189450 -> "189,450", 287.76 -> "287.76".
+export const money = (n: number | null) => (n === null ? "n/a" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
 export const pct = (n: number | null) => (n === null ? "n/a" : `${Math.round(Number(n) * 100)}%`);
 export const days = (n: number | null) => (n === null ? "n/a" : `${Number(n).toFixed(1)} days`);
 export const count = (n: number | null) => (n === null ? "n/a" : Number(n).toLocaleString("en-US"));

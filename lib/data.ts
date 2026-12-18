@@ -93,31 +93,39 @@ const RUN_COLUMNS = "run_id, status, started_at, finished_at, warnings_count, er
 const DEPARTMENTS: Department[] = ["sales", "project_delivery", "people_ops", "cross_department"];
 const PRIORITIES = ["high", "medium", "low"] as const;
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+// Drops a currency symbol before a number in Claude's text ("$34,200" -> "34,200"); the data states no currency.
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().replace(/[$£€¥₦](?=\s?\d)/g, "") : null);
 const dept = (v: unknown) => {
   const d = text(v)?.toLowerCase().replace(/[\s-]+/g, "_");
   return DEPARTMENTS.includes(d as Department) ? (d as Department) : null;
 };
 
+// Accepts a flat list ([{ department, ... }]) or a grouped object ({ sales: [...], ... }); returns items with their department.
+function byDept(v: unknown): [Department | null, unknown][] {
+  if (Array.isArray(v)) return v.map((item) => [dept((item as Record<string, unknown>)?.department), item]);
+  if (v && typeof v === "object") return Object.entries(v).flatMap(([key, list]) => arr(list).map((item): [Department | null, unknown] => [dept(key), item]));
+  return [];
+}
+
 function normaliseInsights(raw: RawInsights): Insights {
-  const risks = arr(raw.risks).flatMap((r): Risk[] => {
-    if (typeof r === "string") return text(r) ? [{ department: null, title: r.trim(), evidence: null }] : [];
+  const risks = byDept(raw.risks).flatMap(([department, r]): Risk[] => {
+    if (typeof r === "string") return text(r) ? [{ department, title: r.trim(), evidence: null }] : [];
     const o = (r ?? {}) as Record<string, unknown>;
     const title = text(o.title) ?? text(o.risk) ?? text(o.description);
-    return title ? [{ department: dept(o.department), title, evidence: text(o.evidence) }] : [];
+    return title ? [{ department, title, evidence: text(o.evidence) }] : [];
   });
-  const recommended_actions = arr(raw.recommended_actions).flatMap((a): Action[] => {
-    if (typeof a === "string") return text(a) ? [{ department: null, action: a.trim(), priority: null }] : [];
+  const recommended_actions = byDept(raw.recommended_actions).flatMap(([department, a]): Action[] => {
+    if (typeof a === "string") return text(a) ? [{ department, action: a.trim(), priority: null }] : [];
     const o = (a ?? {}) as Record<string, unknown>;
     const action = text(o.action) ?? text(o.title) ?? text(o.description);
     const p = text(o.priority)?.toLowerCase();
-    return action ? [{ department: dept(o.department), action, priority: PRIORITIES.find((x) => x === p) ?? null }] : [];
+    return action ? [{ department, action, priority: PRIORITIES.find((x) => x === p) ?? null }] : [];
   });
-  const data_quality_warnings = arr(raw.data_quality_warnings).flatMap((w): DqWarning[] => {
-    if (typeof w === "string") return text(w) ? [{ department: null, issue: w.trim(), impact: null }] : [];
+  const data_quality_warnings = byDept(raw.data_quality_warnings).flatMap(([department, w]): DqWarning[] => {
+    if (typeof w === "string") return text(w) ? [{ department, issue: w.trim(), impact: null }] : [];
     const o = (w ?? {}) as Record<string, unknown>;
     const issue = text(o.issue) ?? text(o.warning) ?? text(o.title);
-    return issue ? [{ department: dept(o.department), issue, impact: text(o.impact) }] : [];
+    return issue ? [{ department, issue, impact: text(o.impact) }] : [];
   });
   return { executive_summary: text(raw.executive_summary), risks, recommended_actions, data_quality_warnings, model: raw.model };
 }

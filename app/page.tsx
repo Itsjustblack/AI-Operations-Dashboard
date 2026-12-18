@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle, ArrowRight, Briefcase, Sparkles, TrendingUp, Users } from "lucide-react";
-import { ActionList, ExecutiveSummary, GroupedRiskList } from "@/components/blocks";
+import { ExecutiveSummary, GroupedActionList, GroupedRiskList } from "@/components/blocks";
 import { MiniColumns, SplitBar } from "@/components/charts";
 import { Shell, ShellFallback } from "@/components/shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,10 +117,10 @@ function Overview({ report, query }: { report: Report; query: string }) {
           <Card>
             <CardHeader>
               <CardTitle>Recommended actions</CardTitle>
-              <CardDescription>Highest priority first</CardDescription>
+              <CardDescription>Grouped by department</CardDescription>
             </CardHeader>
             <CardContent>
-              <ActionList actions={insights.recommended_actions} />
+              <GroupedActionList actions={insights.recommended_actions} />
             </CardContent>
           </Card>
         </div>

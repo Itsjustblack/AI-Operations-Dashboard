@@ -33,9 +33,6 @@ export function Section({ title, description, children, className }: { title: st
   );
 }
 
-function DeptTag({ d }: { d: Department | null }) {
-  return d ? <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{DEPT_LABEL[d]}</span> : null;
-}
 
 // Flat list for a single department page, so no department tag.
 export function RiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
@@ -43,17 +40,16 @@ export function RiskList({ risks, empty = "Claude found no meaningful risks in t
   return (
     <div className="grid gap-2.5">
       {risks.map((r, i) => (
-        <RiskItem key={i} r={r} tag={false} />
+        <RiskItem key={i} r={r} />
       ))}
     </div>
   );
 }
 
-function RiskItem({ r, tag }: { r: Risk; tag: boolean }) {
+function RiskItem({ r }: { r: Risk }) {
   return (
     <div className="rounded-lg border bg-muted/30 p-3">
       <p className="text-sm font-medium">
-        {tag && <DeptTag d={r.department} />}
         {r.title}
       </p>
       {r.evidence && <p className="mt-1 text-xs text-muted-foreground">Evidence: {r.evidence}</p>}
@@ -61,10 +57,9 @@ function RiskItem({ r, tag }: { r: Risk; tag: boolean }) {
   );
 }
 
-// Risks under one heading per department, so the department is named once.
-export function GroupedRiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
-  if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  const groups = DEPT_ORDER.map((d) => [d, risks.filter((r) => r.department === d)] as const).filter(([, list]) => list.length);
+// One heading per department (with a count), then that department's items, so the department is named once.
+function DeptGroups<T extends { department: Department | null }>({ items, render }: { items: T[]; render: (item: T, i: number) => React.ReactNode }) {
+  const groups = DEPT_ORDER.map((d) => [d, items.filter((x) => x.department === d)] as const).filter(([, list]) => list.length);
   return (
     <div className="grid gap-5">
       {groups.map(([d, list]) => (
@@ -74,20 +69,28 @@ export function GroupedRiskList({ risks, empty = "Claude found no meaningful ris
             {d ? DEPT_LABEL[d] : "General"}
             <span className="text-xs font-normal text-muted-foreground">{list.length}</span>
           </p>
-          {list.map((r, i) => (
-            <RiskItem key={i} r={r} tag={false} />
-          ))}
+          {list.map(render)}
         </div>
       ))}
     </div>
   );
 }
 
+export function GroupedRiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
+  if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return <DeptGroups items={risks} render={(r, i) => <RiskItem key={i} r={r} />} />;
+}
+
+export function GroupedActionList({ actions, empty = "No actions needed for this period." }: { actions: Action[]; empty?: string }) {
+  if (!actions.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return <DeptGroups items={sortActions(actions)} render={(a, i) => <ActionItem key={i} a={a} />} />;
+}
+
 // Executive summary as one line per sentence, with the figures in bold so they stand out.
 export function ExecutiveSummary({ text }: { text: string }) {
   const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).filter(Boolean);
   const bold = (s: string) =>
-    s.split(/(\$?\d[\d,]*(?:\.\d+)?%?)/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part));
+    s.split(/(\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?)/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part));
   return (
     <ul className="grid gap-2.5">
       {sentences.map((s, i) => (
@@ -102,24 +105,33 @@ export function ExecutiveSummary({ text }: { text: string }) {
 
 const PRIORITY_DOT = { high: "bg-status-critical", medium: "bg-status-warning", low: "bg-status-good" } as const;
 
+// High priority first; items with no priority last.
+function sortActions(actions: Action[]) {
+  const order = { high: 0, medium: 1, low: 2 };
+  return [...actions].sort((a, b) => (a.priority ? order[a.priority] : 3) - (b.priority ? order[b.priority] : 3));
+}
+
+function ActionItem({ a }: { a: Action }) {
+  return (
+    <div className="flex gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
+      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.priority ? PRIORITY_DOT[a.priority] : "bg-muted-foreground/40")} />
+      <span>
+        {a.action}
+        {a.priority && <span className="ml-1.5 text-xs text-muted-foreground">({a.priority} priority)</span>}
+      </span>
+    </div>
+  );
+}
+
+// Flat list for a single department page.
 export function ActionList({ actions, empty = "No actions needed for this period." }: { actions: Action[]; empty?: string }) {
   if (!actions.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  // High priority first; items with no priority last.
-  const order = { high: 0, medium: 1, low: 2 };
-  const sorted = [...actions].sort((a, b) => (a.priority ? order[a.priority] : 3) - (b.priority ? order[b.priority] : 3));
   return (
-    <ul className="grid gap-2.5">
-      {sorted.map((a, i) => (
-        <li key={i} className="flex gap-2.5 text-sm">
-          <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.priority ? PRIORITY_DOT[a.priority] : "bg-muted-foreground/40")} />
-          <span>
-            <DeptTag d={a.department} />
-            {a.action}
-            {a.priority && <span className="ml-1.5 text-xs text-muted-foreground">({a.priority} priority)</span>}
-          </span>
-        </li>
+    <div className="grid gap-2.5">
+      {sortActions(actions).map((a, i) => (
+        <ActionItem key={i} a={a} />
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -175,20 +187,18 @@ export function AiWarningsCard({ warnings }: { warnings: DqWarning[] }) {
   return (
     <Section title="Flagged by Claude" description={warnings.length ? `${warnings.length} issue(s) Claude says lower confidence in this report` : undefined}>
       {warnings.length ? (
-        <div className="grid gap-2.5">
-          {warnings.map((w, i) => (
+        <DeptGroups
+          items={warnings}
+          render={(w, i) => (
             <div key={i} className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
               <Flag className="mt-0.5 size-4 shrink-0 fill-status-critical text-status-critical" />
               <div className="grid gap-1">
-                <p className="text-sm font-medium">
-                  <DeptTag d={w.department} />
-                  {w.issue}
-                </p>
+                <p className="text-sm font-medium">{w.issue}</p>
                 {w.impact && <p className="text-xs text-muted-foreground">Impact: {w.impact}</p>}
               </div>
             </div>
-          ))}
-        </div>
+          )}
+        />
       ) : (
         <p className="text-sm text-muted-foreground">Claude flagged no data quality issues for this period.</p>
       )}
