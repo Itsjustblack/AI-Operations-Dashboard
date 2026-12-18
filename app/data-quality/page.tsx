@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Section, Stat, StatGrid, WarningsCard } from "@/components/blocks";
+import { AiWarningsCard, Section, Stat, StatGrid, WarningsCard } from "@/components/blocks";
 import { Shell, ShellFallback } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -43,19 +43,21 @@ function DataQuality({ report }: { report: Report }) {
     ["Sales", report.sales?.warnings ?? []],
     ["Project Delivery", report.projects?.warnings ?? []],
     ["People Ops", report.people?.warnings ?? []],
-    ["Flagged by Claude", report.insights?.data_quality_warnings ?? []],
   ];
+  const ai = report.insights?.data_quality_warnings ?? [];
+  const counts: [string, number][] = [...groups.map(([n, w]): [string, number] => [n, w.length]), ["Flagged by Claude", ai.length]];
   return (
     <>
       <StatGrid>
-        {groups.map(([name, w]) => (
-          <Stat key={name} label={name} value={String(w.length)} hint={w.length === 1 ? "warning" : "warnings"} />
+        {counts.map(([name, n]) => (
+          <Stat key={name} label={name} value={String(n)} hint={n === 1 ? "warning" : "warnings"} />
         ))}
       </StatGrid>
       <div className="grid gap-6 lg:grid-cols-2">
         {groups.map(([name, w]) => (
           <WarningsCard key={name} title={name} warnings={w} />
         ))}
+        <AiWarningsCard warnings={ai} />
       </div>
       <Section title="Flagged source rows" description="Every stored row that was skipped as invalid or kept with a warning, across all periods">
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading rows...</p>}>

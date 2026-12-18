@@ -30,7 +30,7 @@ function csvRows(r: Report, p: Period): string[][] {
     rows.push(["ai", "executive_summary", r.insights.executive_summary ?? ""]);
     r.insights.risks.forEach((x) => rows.push(["ai", "risk", `${x.department ?? ""}: ${x.title}${x.evidence ? ` (evidence: ${x.evidence})` : ""}`]));
     r.insights.recommended_actions.forEach((x) => rows.push(["ai", "recommended_action", `${x.department ?? ""}: ${x.action}${x.priority ? ` (${x.priority})` : ""}`]));
-    r.insights.data_quality_warnings.forEach((x) => rows.push(["ai", "data_quality_warning", x]));
+    r.insights.data_quality_warnings.forEach((x) => rows.push(["ai", "data_quality_warning", `${x.department ?? ""}: ${x.issue}${x.impact ? ` (impact: ${x.impact})` : ""}`]));
   }
   return rows;
 }

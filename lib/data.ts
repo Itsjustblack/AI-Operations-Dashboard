@@ -54,13 +54,14 @@ export type PeopleMetrics = {
 
 export type Department = "sales" | "project_delivery" | "people_ops";
 export type Risk = { department: Department | null; title: string; evidence: string | null };
+export type DqWarning = { department: Department | null; issue: string; impact: string | null };
 export type Action = { department: Department | null; action: string; priority: "high" | "medium" | "low" | null };
 
 export type Insights = {
   executive_summary: string | null;
   risks: Risk[];
   recommended_actions: Action[];
-  data_quality_warnings: string[];
+  data_quality_warnings: DqWarning[];
   model: string | null;
 };
 
@@ -112,7 +113,12 @@ function normaliseInsights(raw: RawInsights): Insights {
     const p = text(o.priority)?.toLowerCase();
     return action ? [{ department: dept(o.department), action, priority: PRIORITIES.find((x) => x === p) ?? null }] : [];
   });
-  const data_quality_warnings = arr(raw.data_quality_warnings).map((w) => (typeof w === "string" ? w : text((w as Record<string, unknown>)?.warning) ?? JSON.stringify(w)));
+  const data_quality_warnings = arr(raw.data_quality_warnings).flatMap((w): DqWarning[] => {
+    if (typeof w === "string") return text(w) ? [{ department: null, issue: w.trim(), impact: null }] : [];
+    const o = (w ?? {}) as Record<string, unknown>;
+    const issue = text(o.issue) ?? text(o.warning) ?? text(o.title);
+    return issue ? [{ department: dept(o.department), issue, impact: text(o.impact) }] : [];
+  });
   return { executive_summary: text(raw.executive_summary), risks, recommended_actions, data_quality_warnings, model: raw.model };
 }
 

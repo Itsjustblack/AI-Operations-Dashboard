@@ -1,6 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Action, Department, Insights, Risk } from "@/lib/data";
+import type { Action, Department, DqWarning, Insights, Risk } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
 export const DEPT_LABEL: Record<Department, string> = { sales: "Sales", project_delivery: "Project Delivery", people_ops: "People Ops" };
@@ -117,6 +117,32 @@ export function WarningsCard({ title, warnings }: { title: string; warnings: str
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">No data quality issues for this period.</p>
+      )}
+    </Section>
+  );
+}
+
+// Claude's data quality notes: what is wrong, then how it affects the numbers.
+export function AiWarningsCard({ warnings }: { warnings: DqWarning[] }) {
+  return (
+    <Section title="Flagged by Claude" description={warnings.length ? `${warnings.length} issue(s) Claude says lower confidence in this report` : undefined}>
+      {warnings.length ? (
+        <div className="grid gap-2.5">
+          {warnings.map((w, i) => (
+            <div key={i} className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" />
+              <div className="grid gap-1">
+                <p className="text-sm font-medium">
+                  <DeptTag d={w.department} />
+                  {w.issue}
+                </p>
+                {w.impact && <p className="text-xs text-muted-foreground">Impact: {w.impact}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">Claude flagged no data quality issues for this period.</p>
       )}
     </Section>
   );
