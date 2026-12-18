@@ -42,7 +42,7 @@ function NoReport({ latest }: { latest: Report["latestAttempt"] }) {
       <AlertTitle>No report for this period yet</AlertTitle>
       <AlertDescription>
         {latest?.status === "failed"
-          ? `The last run failed${latest.error ? `: ${latest.error}` : "."} Click Generate report to try again.`
+          ? `The last run failed${latest.error ? `: ${latest.error.replace(/\.?$/, ".")}` : "."} Click Generate report to try again.`
           : latest?.status === "running"
             ? "A run for this period is in progress. Reload in a minute."
             : "Click Generate report to pull the three sources and build it."}

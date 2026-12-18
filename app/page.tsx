@@ -8,13 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { warningCount, type Report } from "@/lib/data";
 import { count, entries, money, pct } from "@/lib/format";
 
-function DeptCard({ href, icon: Icon, title, headline, flag, chart, footLabel, footValue }: {
+function DeptCard({ href, icon: Icon, title, headline, flag, chart, caption, footLabel, footValue }: {
   href: string;
   icon: typeof TrendingUp;
   title: string;
   headline: string;
   flag?: string;
   chart: React.ReactNode;
+  caption: string;
   footLabel: string;
   footValue: string;
 }) {
@@ -26,6 +27,7 @@ function DeptCard({ href, icon: Icon, title, headline, flag, chart, footLabel, f
       </div>
       <p className="mt-3 text-3xl font-semibold tracking-tight">{headline}</p>
       <div className="mt-4">{chart}</div>
+      <p className="mt-1.5 text-xs text-muted-foreground">{caption}</p>
       <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
         <span>{footLabel}</span>
         <span className="font-medium text-foreground tabular-nums">{footValue}</span>
@@ -77,6 +79,7 @@ function Overview({ report, query }: { report: Report; query: string }) {
           title="Sales"
           headline={sales ? money(sales.revenue_won) : "No data"}
           chart={<MiniColumns rows={entries(sales?.revenue_by_lead_source)} color="bg-sales" format={(n) => money(n)} />}
+          caption="Revenue won by lead source"
           footLabel="Win rate"
           footValue={sales ? pct(sales.win_rate) : "n/a"}
         />
@@ -87,6 +90,7 @@ function Overview({ report, query }: { report: Report; query: string }) {
           headline={projects ? `${count(projects.active_projects)} active` : "No data"}
           flag={projects?.blocked_projects ? `${projects.blocked_projects} blocked` : undefined}
           chart={<MiniColumns rows={teamActive} color="bg-projects" />}
+          caption="Active projects by team"
           footLabel="On-time rate"
           footValue={projects ? pct(projects.on_time_completion_rate) : "n/a"}
         />
@@ -104,6 +108,7 @@ function Overview({ report, query }: { report: Report; query: string }) {
               </div>
             </div>
           }
+          caption="New hires against exits"
           footLabel="Hires vs exits"
           footValue={people ? `${people.new_hires} / ${people.exits}` : "n/a"}
         />
