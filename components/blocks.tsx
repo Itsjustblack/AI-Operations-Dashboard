@@ -39,7 +39,7 @@ export function RiskList({ risks, empty = "Claude found no meaningful risks in t
   if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="grid gap-2.5">
-      {risks.map((r, i) => (
+      {sortRisks(risks).map((r, i) => (
         <RiskItem key={i} r={r} />
       ))}
     </div>
@@ -48,11 +48,15 @@ export function RiskList({ risks, empty = "Claude found no meaningful risks in t
 
 function RiskItem({ r }: { r: Risk }) {
   return (
-    <div className="rounded-lg border bg-muted/30 p-3">
-      <p className="text-sm font-medium">
-        {r.title}
-      </p>
-      {r.evidence && <p className="mt-1 text-xs text-muted-foreground">Evidence: {r.evidence}</p>}
+    <div className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
+      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", r.severity ? LEVEL_DOT[r.severity] : "bg-muted-foreground/40")} />
+      <div>
+        <p className="text-sm font-medium">
+          {r.title}
+          {r.severity && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({r.severity} severity)</span>}
+        </p>
+        {r.detail && <p className="mt-1 text-xs text-muted-foreground">{r.detail}</p>}
+      </div>
     </div>
   );
 }
@@ -78,7 +82,7 @@ function DeptGroups<T extends { department: Department | null }>({ items, render
 
 export function GroupedRiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
   if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  return <DeptGroups items={risks} render={(r, i) => <RiskItem key={i} r={r} />} />;
+  return <DeptGroups items={sortRisks(risks)} render={(r, i) => <RiskItem key={i} r={r} />} />;
 }
 
 export function GroupedActionList({ actions, empty = "No actions needed for this period." }: { actions: Action[]; empty?: string }) {
@@ -103,22 +107,28 @@ export function ExecutiveSummary({ text }: { text: string }) {
   );
 }
 
-const PRIORITY_DOT = { high: "bg-status-critical", medium: "bg-status-warning", low: "bg-status-good" } as const;
+const LEVEL_DOT = { high: "bg-status-critical", medium: "bg-status-warning", low: "bg-status-good" } as const;
+const LEVEL_ORDER = { high: 0, medium: 1, low: 2 };
 
-// High priority first; items with no priority last.
+// High first; items with no level last.
 function sortActions(actions: Action[]) {
-  const order = { high: 0, medium: 1, low: 2 };
-  return [...actions].sort((a, b) => (a.priority ? order[a.priority] : 3) - (b.priority ? order[b.priority] : 3));
+  return [...actions].sort((a, b) => (a.priority ? LEVEL_ORDER[a.priority] : 3) - (b.priority ? LEVEL_ORDER[b.priority] : 3));
+}
+function sortRisks(risks: Risk[]) {
+  return [...risks].sort((a, b) => (a.severity ? LEVEL_ORDER[a.severity] : 3) - (b.severity ? LEVEL_ORDER[b.severity] : 3));
 }
 
 function ActionItem({ a }: { a: Action }) {
   return (
     <div className="flex gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
-      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.priority ? PRIORITY_DOT[a.priority] : "bg-muted-foreground/40")} />
-      <span>
-        {a.action}
-        {a.priority && <span className="ml-1.5 text-xs text-muted-foreground">({a.priority} priority)</span>}
-      </span>
+      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.priority ? LEVEL_DOT[a.priority] : "bg-muted-foreground/40")} />
+      <div>
+        <p>
+          {a.action}
+          {a.priority && <span className="ml-1.5 text-xs text-muted-foreground">({a.priority} priority)</span>}
+        </p>
+        {a.reason && <p className="mt-1 text-xs text-muted-foreground">{a.reason}</p>}
+      </div>
     </div>
   );
 }

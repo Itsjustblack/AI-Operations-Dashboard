@@ -53,9 +53,10 @@ export type PeopleMetrics = {
 };
 
 export type Department = "sales" | "project_delivery" | "people_ops" | "cross_department";
-export type Risk = { department: Department | null; title: string; evidence: string | null };
+export type Level = "high" | "medium" | "low";
+export type Risk = { department: Department | null; title: string; detail: string | null; severity: Level | null };
 export type DqWarning = { department: Department | null; issue: string; impact: string | null };
-export type Action = { department: Department | null; action: string; priority: "high" | "medium" | "low" | null };
+export type Action = { department: Department | null; action: string; reason: string | null; priority: Level | null };
 
 export type Insights = {
   executive_summary: string | null;
@@ -91,7 +92,8 @@ export type FlaggedRecord = { source: "Sales" | "Project Delivery" | "People Ops
 const RUN_COLUMNS = "run_id, status, started_at, finished_at, warnings_count, error";
 
 const DEPARTMENTS: Department[] = ["sales", "project_delivery", "people_ops", "cross_department"];
-const PRIORITIES = ["high", "medium", "low"] as const;
+const LEVELS: Level[] = ["high", "medium", "low"];
+const level = (v: unknown) => LEVELS.find((x) => x === text(v)?.toLowerCase()) ?? null;
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 // Drops a currency symbol before a number in Claude's text ("$34,200" -> "34,200"); the data states no currency.
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().replace(/[$£€¥₦](?=\s?\d)/g, "") : null);
@@ -109,17 +111,17 @@ function byDept(v: unknown): [Department | null, unknown][] {
 
 function normaliseInsights(raw: RawInsights): Insights {
   const risks = byDept(raw.risks).flatMap(([department, r]): Risk[] => {
-    if (typeof r === "string") return text(r) ? [{ department, title: r.trim(), evidence: null }] : [];
+    if (typeof r === "string") return text(r) ? [{ department, title: r.trim(), detail: null, severity: null }] : [];
     const o = (r ?? {}) as Record<string, unknown>;
     const title = text(o.title) ?? text(o.risk) ?? text(o.description);
-    return title ? [{ department, title, evidence: text(o.evidence) }] : [];
+    // Claude sends detail and severity; older rows used evidence.
+    return title ? [{ department, title, detail: text(o.detail) ?? text(o.evidence), severity: level(o.severity) }] : [];
   });
   const recommended_actions = byDept(raw.recommended_actions).flatMap(([department, a]): Action[] => {
-    if (typeof a === "string") return text(a) ? [{ department, action: a.trim(), priority: null }] : [];
+    if (typeof a === "string") return text(a) ? [{ department, action: a.trim(), reason: null, priority: null }] : [];
     const o = (a ?? {}) as Record<string, unknown>;
     const action = text(o.action) ?? text(o.title) ?? text(o.description);
-    const p = text(o.priority)?.toLowerCase();
-    return action ? [{ department, action, priority: PRIORITIES.find((x) => x === p) ?? null }] : [];
+    return action ? [{ department, action, reason: text(o.reason), priority: level(o.priority) }] : [];
   });
   const data_quality_warnings = byDept(raw.data_quality_warnings).flatMap(([department, w]): DqWarning[] => {
     if (typeof w === "string") return text(w) ? [{ department, issue: w.trim(), impact: null }] : [];
