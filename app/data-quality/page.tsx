@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AiWarningsCard, Section, Stat, StatGrid, WarningsCard } from "@/components/blocks";
+import { AiWarningsCard, DEPT_VAR, DeptScope, Section, WarningsCard } from "@/components/blocks";
 import { Shell, ShellFallback } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,24 +38,53 @@ async function FlaggedRows() {
   );
 }
 
+// Per department: issues from n8n's data checks and issues Claude flagged, counted apart since they can overlap.
+function CountTile({ name, checks, claude }: { name: string; checks: number; claude: number }) {
+  const num = (n: number) => <span className={n ? "text-3xl font-semibold tabular-nums" : "text-3xl font-semibold text-muted-foreground/50 tabular-nums"}>{n}</span>;
+  return (
+    <div className="rounded-sm bg-card p-5 ring-1 ring-foreground/10">
+      <p className="text-base font-semibold">{name}</p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          {num(checks)}
+          <p className="text-sm text-muted-foreground">Data checks</p>
+        </div>
+        <div>
+          {num(claude)}
+          <p className="text-sm text-muted-foreground">Flagged by Claude</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DataQuality({ report }: { report: Report }) {
-  const groups: [string, string[]][] = [
-    ["Sales", report.sales?.warnings ?? []],
-    ["Project Delivery", report.projects?.warnings ?? []],
-    ["People Ops", report.people?.warnings ?? []],
-  ];
   const ai = report.insights?.data_quality_warnings ?? [];
-  const counts: [string, number][] = [...groups.map(([n, w]): [string, number] => [n, w.length]), ["Flagged by Claude", ai.length]];
+  const groups: [string, keyof typeof DEPT_VAR, string[]][] = [
+    ["Sales", "sales", report.sales?.warnings ?? []],
+    ["Project Delivery", "project_delivery", report.projects?.warnings ?? []],
+    ["People Ops", "people_ops", report.people?.warnings ?? []],
+  ];
+  const general = ai.filter((w) => !w.department || w.department === "cross_department").length;
   return (
     <>
-      <StatGrid>
-        {counts.map(([name, n]) => (
-          <Stat key={name} label={name} value={String(n)} hint={n === 1 ? "warning" : "warnings"} />
+      <p className="text-base text-muted-foreground">
+        Issues that lower confidence in this period&apos;s numbers. <strong className="font-medium text-foreground">Data checks</strong> are rules n8n runs on every row (blank dates, missing status, skipped rows).{" "}
+        <strong className="font-medium text-foreground">Flagged by Claude</strong> are notes Claude adds after reading the metrics. Both can point at the same problem.
+      </p>
+      <div className="grid gap-4 md:grid-cols-3">
+        {groups.map(([name, dept, w]) => (
+          <DeptScope key={name} dept={dept}>
+            <CountTile name={name} checks={w.length} claude={ai.filter((x) => x.department === dept).length} />
+          </DeptScope>
         ))}
-      </StatGrid>
+      </div>
+      {general > 0 && <p className="text-sm text-muted-foreground">Claude also flagged {general} issue(s) that cover more than one department.</p>}
       <div className="grid gap-6 lg:grid-cols-2">
-        {groups.map(([name, w]) => (
-          <WarningsCard key={name} title={name} warnings={w} />
+        {groups.map(([name, dept, w]) => (
+          <DeptScope key={name} dept={dept}>
+            <WarningsCard title={`${name} data checks`} warnings={w} />
+          </DeptScope>
         ))}
         <AiWarningsCard warnings={ai} />
       </div>

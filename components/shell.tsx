@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { AlertTriangle, History } from "lucide-react";
 import { AppSidebar, MobileNav, NAV, type PageKey } from "@/components/app-sidebar";
-import { CustomRange, ExportCsvButton, GenerateReport } from "@/components/top-bar-client";
+import { CustomRange, ExportMenu, GenerateReport } from "@/components/top-bar-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
+import { csvName, insightsCsv, metricsCsv } from "@/lib/csv";
 import { getReport, warningCount, type Report } from "@/lib/data";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { parsePeriod, periodQuery, PRESETS, type Period } from "@/lib/period";
@@ -11,29 +12,6 @@ import { cn } from "@/lib/utils";
 
 type Params = Record<string, string | string[] | undefined>;
 type Ctx = { report: Report; period: Period; query: string };
-
-// Flat rows for the CSV export: section, metric, value.
-function csvRows(r: Report, p: Period): string[][] {
-  const rows: string[][] = [["section", "metric", "value"], ["period", "label", p.label], ["period", "start_date", p.start_date], ["period", "end_date", p.end_date]];
-  const add = (section: string, o: object | null) => {
-    for (const [k, v] of Object.entries(o ?? {})) {
-      if (["run_id", "created_at", "record_count"].includes(k)) continue;
-      if (Array.isArray(v)) v.forEach((x) => rows.push([section, k, String(x)]));
-      else if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) rows.push([section, `${k}.${kk}`, typeof vv === "object" ? JSON.stringify(vv) : String(vv)]);
-      else rows.push([section, k, v === null ? "" : String(v)]);
-    }
-  };
-  add("sales", r.sales);
-  add("project_delivery", r.projects);
-  add("people_ops", r.people);
-  if (r.insights) {
-    rows.push(["ai", "executive_summary", r.insights.executive_summary ?? ""]);
-    r.insights.risks.forEach((x) => rows.push(["ai", "risk", `${x.department ?? ""}: ${x.title}${x.severity ? ` [${x.severity}]` : ""}${x.detail ? ` (${x.detail})` : ""}`]));
-    r.insights.recommended_actions.forEach((x) => rows.push(["ai", "recommended_action", `${x.department ?? ""}: ${x.action}${x.priority ? ` [${x.priority}]` : ""}${x.reason ? ` (${x.reason})` : ""}`]));
-    r.insights.data_quality_warnings.forEach((x) => rows.push(["ai", "data_quality_warning", `${x.department ?? ""}: ${x.issue}${x.impact ? ` (impact: ${x.impact})` : ""}`]));
-  }
-  return rows;
-}
 
 function NoReport({ latest }: { latest: Report["latestAttempt"] }) {
   return (
@@ -52,7 +30,8 @@ function NoReport({ latest }: { latest: Report["latestAttempt"] }) {
 }
 
 // Sidebar, top bar and period header around a page; loads the report once and hands it to the page.
-export async function Shell({ searchParams, active, needsReport = true, children }: { searchParams: Promise<Params>; active: PageKey; needsReport?: boolean; children: (ctx: Ctx) => React.ReactNode }) {
+// header replaces the period title, for pages that do not depend on the period.
+export async function Shell({ searchParams, active, needsReport = true, header, children }: { searchParams: Promise<Params>; active: PageKey; needsReport?: boolean; header?: React.ReactNode; children: (ctx: Ctx) => React.ReactNode }) {
   const params = await searchParams;
   const parsed = parsePeriod(params);
   const path = NAV.find((n) => n.key === active)!.href;
@@ -97,14 +76,24 @@ export async function Shell({ searchParams, active, needsReport = true, children
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur md:px-6 print:static print:border-0">
           <div className="flex flex-wrap items-center gap-1.5 print:hidden">
             {Object.entries(PRESETS).map(([key, p]) => (
-              <Link key={key} href={`${path}?period=${key}`} className={cn(buttonVariants({ variant: period?.period === key ? "default" : "outline" }), "rounded-full")}>
+              <Link key={key} href={`${path}?period=${key}`} className={cn(buttonVariants({ variant: period?.period === key ? "default" : "outline" }))}>
                 {p.label}
               </Link>
             ))}
             <CustomRange path={path} active={period?.period === "custom" || "error" in parsed} start={period?.start_date ?? one(params.start)} end={period?.end_date ?? one(params.end)} />
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1.5 print:hidden">
-            <ExportCsvButton rows={report?.run && period ? csvRows(report, period) : []} filename={`ai-ops-report_${period?.idempotency_key ?? "period"}.csv`} disabled={!report?.run} />
+            <ExportMenu
+              disabled={!report?.run || !period}
+              files={
+                report?.run && period
+                  ? [
+                      { label: "Metrics", hint: "Every figure in one row, left to right", rows: metricsCsv(report, period), filename: csvName(period, "metrics") },
+                      { label: "AI insights", hint: "Summary, risks, actions and data issues", rows: insightsCsv(report), filename: csvName(period, "ai-insights") },
+                    ]
+                  : []
+              }
+            />
             <Link href={`/history${query}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <History data-icon="inline-start" /> Recent reports
             </Link>
@@ -113,7 +102,7 @@ export async function Shell({ searchParams, active, needsReport = true, children
         </header>
         <MobileNav active={active} query={query} />
         <main className="mx-auto grid w-full max-w-6xl gap-6 p-4 md:p-6">
-          {period && (
+          {header ?? (period && (
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{period.label}</p>
@@ -123,7 +112,7 @@ export async function Shell({ searchParams, active, needsReport = true, children
               </div>
               {report?.run && <p className="text-xs text-muted-foreground">Last updated {fmtTime(report.run.finished_at ?? report.run.started_at)}</p>}
             </div>
-          )}
+          ))}
           {body}
         </main>
       </div>
@@ -136,11 +125,11 @@ export function ShellFallback() {
     <div className="flex min-h-screen w-full bg-muted/40">
       <div className="hidden w-60 border-r bg-sidebar md:block" />
       <main className="grid w-full max-w-6xl content-start gap-4 p-6">
-        <div className="h-8 w-64 animate-pulse rounded-lg bg-muted" />
-        <div className="h-40 animate-pulse rounded-xl bg-muted" />
+        <div className="h-8 w-64 animate-pulse rounded-sm bg-muted" />
+        <div className="h-40 animate-pulse rounded-sm bg-muted" />
         <div className="grid gap-4 md:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-48 animate-pulse rounded-xl bg-muted" />
+            <div key={i} className="h-48 animate-pulse rounded-sm bg-muted" />
           ))}
         </div>
       </main>

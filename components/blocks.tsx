@@ -7,26 +7,39 @@ export const DEPT_LABEL: Record<Department, string> = { sales: "Sales", project_
 const DEPT_ORDER: (Department | null)[] = ["sales", "project_delivery", "people_ops", "cross_department", null];
 const DEPT_DOT: Record<Department, string> = { sales: "bg-sales", project_delivery: "bg-projects", people_ops: "bg-people", cross_department: "bg-muted-foreground" };
 
+// Department colours: Sales blue, Project Delivery orange, People Ops pink.
+export const DEPT_VAR: Record<"sales" | "project_delivery" | "people_ops", string> = { sales: "var(--color-sales)", project_delivery: "var(--color-projects)", people_ops: "var(--color-people)" };
+
+// Sets --dept for everything inside, so stat cards and sections pick up the department colour.
+export function DeptScope({ dept, children }: { dept: keyof typeof DEPT_VAR; children: React.ReactNode }) {
+  return <div className="contents" style={{ "--dept": DEPT_VAR[dept] } as React.CSSProperties}>{children}</div>;
+}
+
 export function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+    <div className="rounded-sm bg-card p-5 ring-1 ring-foreground/10">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+      {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
+// Shown when a metrics row was saved but no source records fell inside the period.
+export function EmptyPeriod({ source }: { source: string }) {
+  return <p className="rounded-sm border bg-muted/30 p-3 text-sm text-muted-foreground">No {source} records fell inside this period, so every figure below is zero or n/a.</p>;
+}
+
 export function StatGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>;
+  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>;
 }
 
 export function Section({ title, description, children, className }: { title: string; description?: string; children: React.ReactNode; className?: string }) {
   return (
-    <Card className={className}>
+    <Card className={cn("text-sm [--card-spacing:--spacing(5)]", className)}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
+        <CardTitle className="text-base">{title}</CardTitle>
+        {description && <CardDescription className="text-sm">{description}</CardDescription>}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -48,14 +61,14 @@ export function RiskList({ risks, empty = "Claude found no meaningful risks in t
 
 function RiskItem({ r }: { r: Risk }) {
   return (
-    <div className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
+    <div className="flex gap-2.5 rounded-sm border bg-muted/30 p-3">
       <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", r.severity ? LEVEL_DOT[r.severity] : "bg-muted-foreground/40")} />
       <div>
         <p className="text-sm font-medium">
           {r.title}
           {r.severity && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({r.severity} severity)</span>}
         </p>
-        {r.detail && <p className="mt-1 text-xs text-muted-foreground">{r.detail}</p>}
+        {r.detail && <p className="mt-1 text-sm text-muted-foreground">{r.detail}</p>}
       </div>
     </div>
   );
@@ -94,7 +107,7 @@ export function GroupedActionList({ actions, empty = "No actions needed for this
 export function ExecutiveSummary({ text }: { text: string }) {
   const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).filter(Boolean);
   const bold = (s: string) =>
-    s.split(/(\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?)/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part));
+    s.split(/((?<![\w-])(?:\d{1,2} [A-Z][a-z]{2} \d{4}|[+-]?\d(?:[\d,]*\d)?(?:\.\d+)?%?)(?![\w-]))/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part));
   return (
     <ul className="grid gap-2.5">
       {sentences.map((s, i) => (
@@ -120,14 +133,14 @@ function sortRisks(risks: Risk[]) {
 
 function ActionItem({ a }: { a: Action }) {
   return (
-    <div className="flex gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
+    <div className="flex gap-2.5 rounded-sm border bg-muted/30 p-3 text-sm">
       <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.priority ? LEVEL_DOT[a.priority] : "bg-muted-foreground/40")} />
       <div>
         <p>
           {a.action}
           {a.priority && <span className="ml-1.5 text-xs text-muted-foreground">({a.priority} priority)</span>}
         </p>
-        {a.reason && <p className="mt-1 text-xs text-muted-foreground">{a.reason}</p>}
+        {a.reason && <p className="mt-1 text-sm text-muted-foreground">{a.reason}</p>}
       </div>
     </div>
   );
@@ -200,11 +213,11 @@ export function AiWarningsCard({ warnings }: { warnings: DqWarning[] }) {
         <DeptGroups
           items={warnings}
           render={(w, i) => (
-            <div key={i} className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
+            <div key={i} className="flex gap-2.5 rounded-sm border bg-muted/30 p-3">
               <Flag className="mt-0.5 size-4 shrink-0 fill-status-critical text-status-critical" />
               <div className="grid gap-1">
                 <p className="text-sm font-medium">{w.issue}</p>
-                {w.impact && <p className="text-xs text-muted-foreground">Impact: {w.impact}</p>}
+                {w.impact && <p className="text-sm text-muted-foreground">Impact: {w.impact}</p>}
               </div>
             </div>
           )}
