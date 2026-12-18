@@ -52,7 +52,7 @@ export type PeopleMetrics = {
   warnings: string[];
 };
 
-export type Department = "sales" | "project_delivery" | "people_ops";
+export type Department = "sales" | "project_delivery" | "people_ops" | "cross_department";
 export type Risk = { department: Department | null; title: string; evidence: string | null };
 export type DqWarning = { department: Department | null; issue: string; impact: string | null };
 export type Action = { department: Department | null; action: string; priority: "high" | "medium" | "low" | null };
@@ -90,7 +90,7 @@ export type FlaggedRecord = { source: "Sales" | "Project Delivery" | "People Ops
 
 const RUN_COLUMNS = "run_id, status, started_at, finished_at, warnings_count, error";
 
-const DEPARTMENTS: Department[] = ["sales", "project_delivery", "people_ops"];
+const DEPARTMENTS: Department[] = ["sales", "project_delivery", "people_ops", "cross_department"];
 const PRIORITIES = ["high", "medium", "low"] as const;
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);

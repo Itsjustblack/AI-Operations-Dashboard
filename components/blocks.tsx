@@ -1,9 +1,11 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Flag } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Action, Department, DqWarning, Insights, Risk } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-export const DEPT_LABEL: Record<Department, string> = { sales: "Sales", project_delivery: "Project Delivery", people_ops: "People Ops" };
+export const DEPT_LABEL: Record<Department, string> = { sales: "Sales", project_delivery: "Project Delivery", people_ops: "People Ops", cross_department: "Cross-department" };
+const DEPT_ORDER: (Department | null)[] = ["sales", "project_delivery", "people_ops", "cross_department", null];
+const DEPT_DOT: Record<Department, string> = { sales: "bg-sales", project_delivery: "bg-projects", people_ops: "bg-people", cross_department: "bg-muted-foreground" };
 
 export function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -35,20 +37,66 @@ function DeptTag({ d }: { d: Department | null }) {
   return d ? <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{DEPT_LABEL[d]}</span> : null;
 }
 
+// Flat list for a single department page, so no department tag.
 export function RiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
   if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="grid gap-2.5">
       {risks.map((r, i) => (
-        <div key={i} className="rounded-lg border bg-muted/30 p-3">
-          <p className="text-sm font-medium">
-            <DeptTag d={r.department} />
-            {r.title}
+        <RiskItem key={i} r={r} tag={false} />
+      ))}
+    </div>
+  );
+}
+
+function RiskItem({ r, tag }: { r: Risk; tag: boolean }) {
+  return (
+    <div className="rounded-lg border bg-muted/30 p-3">
+      <p className="text-sm font-medium">
+        {tag && <DeptTag d={r.department} />}
+        {r.title}
+      </p>
+      {r.evidence && <p className="mt-1 text-xs text-muted-foreground">Evidence: {r.evidence}</p>}
+    </div>
+  );
+}
+
+// Risks under one heading per department, so the department is named once.
+export function GroupedRiskList({ risks, empty = "Claude found no meaningful risks in this period." }: { risks: Risk[]; empty?: string }) {
+  if (!risks.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  const groups = DEPT_ORDER.map((d) => [d, risks.filter((r) => r.department === d)] as const).filter(([, list]) => list.length);
+  return (
+    <div className="grid gap-5">
+      {groups.map(([d, list]) => (
+        <div key={d ?? "general"} className="grid gap-2">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <span className={cn("size-2 rounded-full", d ? DEPT_DOT[d] : "bg-muted-foreground")} />
+            {d ? DEPT_LABEL[d] : "General"}
+            <span className="text-xs font-normal text-muted-foreground">{list.length}</span>
           </p>
-          {r.evidence && <p className="mt-1 text-xs text-muted-foreground">Evidence: {r.evidence}</p>}
+          {list.map((r, i) => (
+            <RiskItem key={i} r={r} tag={false} />
+          ))}
         </div>
       ))}
     </div>
+  );
+}
+
+// Executive summary as one line per sentence, with the figures in bold so they stand out.
+export function ExecutiveSummary({ text }: { text: string }) {
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).filter(Boolean);
+  const bold = (s: string) =>
+    s.split(/(\$?\d[\d,]*(?:\.\d+)?%?)/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part));
+  return (
+    <ul className="grid gap-2.5">
+      {sentences.map((s, i) => (
+        <li key={i} className="flex gap-3 text-[15px] leading-relaxed text-foreground/80">
+          <span className="mt-2.5 h-px w-3 shrink-0 bg-border" />
+          <span>{bold(s)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -130,7 +178,7 @@ export function AiWarningsCard({ warnings }: { warnings: DqWarning[] }) {
         <div className="grid gap-2.5">
           {warnings.map((w, i) => (
             <div key={i} className="flex gap-2.5 rounded-lg border bg-muted/30 p-3">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" />
+              <Flag className="mt-0.5 size-4 shrink-0 fill-status-critical text-status-critical" />
               <div className="grid gap-1">
                 <p className="text-sm font-medium">
                   <DeptTag d={w.department} />

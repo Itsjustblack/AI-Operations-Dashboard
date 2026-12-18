@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle, ArrowRight, Briefcase, Sparkles, TrendingUp, Users } from "lucide-react";
-import { ActionList, RiskList } from "@/components/blocks";
+import { ActionList, ExecutiveSummary, GroupedRiskList } from "@/components/blocks";
 import { MiniColumns, SplitBar } from "@/components/charts";
 import { Shell, ShellFallback } from "@/components/shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,28 +46,17 @@ function Overview({ report, query }: { report: Report; query: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-sales" /> AI insights
+            <Sparkles className="size-4 text-sales" /> Executive summary
           </CardTitle>
           <CardDescription>{insights?.model ? `Written by ${insights.model} from the calculated metrics` : "Written by Claude from the calculated metrics"}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-6">
+        <CardContent>
           {!insights ? (
             <p className="text-sm text-muted-foreground">{report.insightsError ? `AI insights could not be loaded: ${report.insightsError}` : "No AI insights were saved for this run."}</p>
+          ) : insights.executive_summary ? (
+            <ExecutiveSummary text={insights.executive_summary} />
           ) : (
-            <>
-              <div>
-                <p className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">Executive summary</p>
-                <p className="text-[15px] leading-relaxed">{insights.executive_summary ?? "No summary returned."}</p>
-              </div>
-              <div>
-                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Operational risks</p>
-                <RiskList risks={insights.risks} />
-              </div>
-              <div>
-                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Recommended actions</p>
-                <ActionList actions={insights.recommended_actions} />
-              </div>
-            </>
+            <p className="text-sm text-muted-foreground">No summary returned.</p>
           )}
         </CardContent>
       </Card>
@@ -113,6 +102,29 @@ function Overview({ report, query }: { report: Report; query: string }) {
           footValue={people ? `${people.new_hires} / ${people.exits}` : "n/a"}
         />
       </div>
+
+      {insights && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Operational risks</CardTitle>
+              <CardDescription>Grouped by department</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <GroupedRiskList risks={insights.risks} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Recommended actions</CardTitle>
+              <CardDescription>Highest priority first</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ActionList actions={insights.recommended_actions} />
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <Link href={`/data-quality${query}`} className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
         <AlertTriangle className={warnings ? "size-5 text-status-warning" : "size-5 text-status-good"} />
