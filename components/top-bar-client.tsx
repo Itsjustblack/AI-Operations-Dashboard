@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import { differenceInCalendarDays, format } from "date-fns";
 import type { DateRange } from "react-day-picker";
-import { CalendarRange, Download, FileText, RefreshCw } from "lucide-react";
+import { CalendarRange, Download, RefreshCw } from "lucide-react";
 import { runReport, type RunState } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -134,7 +134,7 @@ export function CustomRange({ path, active, start, end }: { path: string; active
 }
 
 // Downloads the period's metrics and warnings as CSV, built in the browser from what the page shows.
-export function ExportButtons({ rows, filename, disabled }: { rows: string[][]; filename: string; disabled: boolean }) {
+export function ExportCsvButton({ rows, filename, disabled }: { rows: string[][]; filename: string; disabled: boolean }) {
   const csv = () => {
     const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const blob = new Blob([rows.map((r) => r.map(quote).join(",")).join("\n")], { type: "text/csv" });
@@ -145,14 +145,9 @@ export function ExportButtons({ rows, filename, disabled }: { rows: string[][]; 
     URL.revokeObjectURL(a.href);
   };
   return (
-    <>
-      <Button variant="outline" size="sm" disabled={disabled} onClick={csv}>
-        <Download data-icon="inline-start" /> Export CSV
-      </Button>
-      <Button variant="outline" size="sm" disabled={disabled} onClick={() => window.print()}>
-        <FileText data-icon="inline-start" /> Export PDF
-      </Button>
-    </>
+    <Button variant="outline" size="sm" disabled={disabled} onClick={csv}>
+      <Download data-icon="inline-start" /> Export CSV
+    </Button>
   );
 }
 

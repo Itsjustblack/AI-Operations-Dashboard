@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, History } from "lucide-react";
 import { AppSidebar, MobileNav, NAV, type PageKey } from "@/components/app-sidebar";
-import { CustomRange, ExportButtons, GenerateReport } from "@/components/top-bar-client";
+import { CustomRange, ExportCsvButton, GenerateReport } from "@/components/top-bar-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { getReport, warningCount, type Report } from "@/lib/data";
@@ -104,7 +104,7 @@ export async function Shell({ searchParams, active, needsReport = true, children
             <CustomRange path={path} active={period?.period === "custom" || "error" in parsed} start={period?.start_date ?? one(params.start)} end={period?.end_date ?? one(params.end)} />
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1.5 print:hidden">
-            <ExportButtons rows={report?.run && period ? csvRows(report, period) : []} filename={`ai-ops-report_${period?.idempotency_key ?? "period"}.csv`} disabled={!report?.run} />
+            <ExportCsvButton rows={report?.run && period ? csvRows(report, period) : []} filename={`ai-ops-report_${period?.idempotency_key ?? "period"}.csv`} disabled={!report?.run} />
             <Link href={`/history${query}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <History data-icon="inline-start" /> Recent reports
             </Link>
