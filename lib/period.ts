@@ -51,3 +51,8 @@ export function parsePeriod(params: Record<string, string | string[] | undefined
     },
   };
 }
+
+// Query string that reopens a period, e.g. "?period=ytd" or "?period=custom&start=...&end=...".
+export function periodQuery(p: { period: string; start_date: string; end_date: string }) {
+  return p.period === "custom" || !(p.period in PRESETS) ? `?period=custom&start=${p.start_date}&end=${p.end_date}` : `?period=${p.period}`;
+}

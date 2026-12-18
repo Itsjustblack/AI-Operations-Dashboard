@@ -1,83 +1,131 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { PeriodPicker } from "@/components/period-picker";
-import { NoReport, ReportView } from "@/components/report";
-import { RunReportButton } from "@/components/run-report-button";
-import { getReport } from "@/lib/data";
-import { parsePeriod, REFERENCE_DATE } from "@/lib/period";
+import { AlertTriangle, ArrowRight, Briefcase, Sparkles, TrendingUp, Users } from "lucide-react";
+import { ActionList, RiskList } from "@/components/blocks";
+import { MiniColumns, SplitBar } from "@/components/charts";
+import { Shell, ShellFallback } from "@/components/shell";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { warningCount, type Report } from "@/lib/data";
+import { count, entries, money, pct } from "@/lib/format";
 
-const fmtDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const fmtTime = (t: string) => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+function DeptCard({ href, icon: Icon, title, headline, flag, chart, footLabel, footValue }: {
+  href: string;
+  icon: typeof TrendingUp;
+  title: string;
+  headline: string;
+  flag?: string;
+  chart: React.ReactNode;
+  footLabel: string;
+  footValue: string;
+}) {
+  return (
+    <Link href={href} className="group rounded-xl border bg-card p-5 transition-shadow hover:shadow-md">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <Icon className="size-4 text-muted-foreground" /> {title}
+        {flag && <span className="ml-auto rounded-full bg-status-critical/10 px-2 py-0.5 text-xs text-status-critical">{flag}</span>}
+      </div>
+      <p className="mt-3 text-3xl font-semibold tracking-tight">{headline}</p>
+      <div className="mt-4">{chart}</div>
+      <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+        <span>{footLabel}</span>
+        <span className="font-medium text-foreground tabular-nums">{footValue}</span>
+      </div>
+    </Link>
+  );
+}
 
-async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
-  const params = await searchParams;
-  const parsed = parsePeriod(params);
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-  if ("error" in parsed) {
-    return (
-      <>
-        <PeriodPicker active="custom" start={one(params.start)} end={one(params.end)} />
-        <Alert variant="destructive">
-          <AlertTitle>Invalid reporting period</AlertTitle>
-          <AlertDescription>{parsed.error}</AlertDescription>
-        </Alert>
-      </>
-    );
-  }
-
-  const { period } = parsed;
-  let report;
-  try {
-    report = await getReport(period.idempotency_key);
-  } catch (e) {
-    return (
-      <>
-        <PeriodPicker active={period.period} start={period.start_date} end={period.end_date} />
-        <Alert variant="destructive">
-          <AlertTitle>Could not load the report from Supabase</AlertTitle>
-          <AlertDescription>{e instanceof Error ? e.message : String(e)}</AlertDescription>
-        </Alert>
-      </>
-    );
-  }
+function Overview({ report, query }: { report: Report; query: string }) {
+  const { sales, projects, people, insights } = report;
+  const warnings = warningCount(report);
+  const teamActive = entries(Object.fromEntries(Object.entries(projects?.delivery_load_by_team ?? {}).map(([t, v]) => [t, v.active])));
 
   return (
     <>
-      <PeriodPicker active={period.period} start={period.start_date} end={period.end_date} />
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-        <div className="grid gap-1">
-          <p className="text-sm text-muted-foreground">Selected reporting period</p>
-          <p className="text-lg font-semibold">
-            {period.label}: {fmtDate(period.start_date)} to {fmtDate(period.end_date)}
-          </p>
-          {report.run && (
-            <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="secondary">Run completed</Badge>
-              Last updated {fmtTime(report.run.finished_at ?? report.run.started_at)}
-            </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Sparkles className="size-4 text-sales" /> AI insights
+          </CardTitle>
+          <CardDescription>{insights?.model ? `Written by ${insights.model} from the calculated metrics` : "Written by Claude from the calculated metrics"}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6">
+          {!insights ? (
+            <p className="text-sm text-muted-foreground">{report.insightsError ? `AI insights could not be loaded: ${report.insightsError}` : "No AI insights were saved for this run."}</p>
+          ) : (
+            <>
+              <div>
+                <p className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">Executive summary</p>
+                <p className="text-[15px] leading-relaxed">{insights.executive_summary ?? "No summary returned."}</p>
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Operational risks</p>
+                <RiskList risks={insights.risks} />
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Recommended actions</p>
+                <ActionList actions={insights.recommended_actions} />
+              </div>
+            </>
           )}
-        </div>
-        <RunReportButton period={period.period} start={period.start_date} end={period.end_date} hasReport={!!report.run} />
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <DeptCard
+          href={`/sales${query}`}
+          icon={TrendingUp}
+          title="Sales"
+          headline={sales ? money(sales.revenue_won) : "No data"}
+          chart={<MiniColumns rows={entries(sales?.revenue_by_lead_source)} color="bg-sales" format={(n) => money(n)} />}
+          footLabel="Win rate"
+          footValue={sales ? pct(sales.win_rate) : "n/a"}
+        />
+        <DeptCard
+          href={`/projects${query}`}
+          icon={Briefcase}
+          title="Project Delivery"
+          headline={projects ? `${count(projects.active_projects)} active` : "No data"}
+          flag={projects?.blocked_projects ? `${projects.blocked_projects} blocked` : undefined}
+          chart={<MiniColumns rows={teamActive} color="bg-projects" />}
+          footLabel="On-time rate"
+          footValue={projects ? pct(projects.on_time_completion_rate) : "n/a"}
+        />
+        <DeptCard
+          href={`/people${query}`}
+          icon={Users}
+          title="People Ops"
+          headline={people ? `${count(people.active_headcount)} headcount` : "No data"}
+          chart={
+            <div className="flex h-16 flex-col justify-end gap-2">
+              <SplitBar a={people?.new_hires ?? 0} b={people?.exits ?? 0} colorA="bg-people" colorB="bg-sales" />
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-people" /> Hires</span>
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-sales" /> Exits</span>
+              </div>
+            </div>
+          }
+          footLabel="Hires vs exits"
+          footValue={people ? `${people.new_hires} / ${people.exits}` : "n/a"}
+        />
       </div>
-      {report.run ? <ReportView report={report} /> : <NoReport latest={report.latestAttempt} />}
+
+      <Link href={`/data-quality${query}`} className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
+        <AlertTriangle className={warnings ? "size-5 text-status-warning" : "size-5 text-status-good"} />
+        <p className="flex-1 text-sm font-medium">{warnings ? `${warnings} data quality issue(s) flagged` : "No data quality issues flagged"}</p>
+        <span className="flex items-center gap-1 text-sm text-muted-foreground">
+          View details <ArrowRight className="size-4" />
+        </span>
+      </Link>
     </>
   );
 }
 
-export default function Home({ searchParams }: PageProps<"/">) {
+export default function Page({ searchParams }: PageProps<"/">) {
   return (
-    <main className="mx-auto grid w-full max-w-7xl gap-6 p-6">
-      <header className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">AI Ops Report Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Koya Talent Sales, Project Delivery and People Ops, reported as of {REFERENCE_DATE.split("-").reverse().join("/")}.
-        </p>
-      </header>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading report...</p>}>
-        <Dashboard searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <Suspense fallback={<ShellFallback />}>
+      <Shell searchParams={searchParams} active="overview">
+        {({ report, query }) => <Overview report={report} query={query} />}
+      </Shell>
+    </Suspense>
   );
 }

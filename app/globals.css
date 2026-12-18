@@ -128,3 +128,14 @@
     @apply font-sans;
   }
 }
+/* Chart colours from the validated dataviz palette (light only); status colours never reused for series. */
+@theme {
+  --color-sales: #257de0;
+  --color-projects: #f47230;
+  --color-completed: #00b894;
+  --color-people: #ee7fac;
+  --color-status-good: #0aac23;
+  --color-status-warning: #fbb315;
+  --color-status-critical: #dc3c3d;
+  --color-action: #008a17;
+}

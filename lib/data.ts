@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 export type Run = {
@@ -51,11 +52,24 @@ export type PeopleMetrics = {
   warnings: string[];
 };
 
+export type Department = "sales" | "project_delivery" | "people_ops";
+export type Risk = { department: Department | null; title: string; evidence: string | null };
+export type Action = { department: Department | null; action: string; priority: "high" | "medium" | "low" | null };
+
 export type Insights = {
   executive_summary: string | null;
-  risks: string[];
-  recommended_actions: string[];
+  risks: Risk[];
+  recommended_actions: Action[];
   data_quality_warnings: string[];
+  model: string | null;
+};
+
+// Raw ai_insights row: list items may be plain text or objects, so both are accepted.
+type RawInsights = {
+  executive_summary: string | null;
+  risks: unknown;
+  recommended_actions: unknown;
+  data_quality_warnings: unknown;
   model: string | null;
 };
 
@@ -69,7 +83,38 @@ export type Report = {
   insightsError: string | null;
 };
 
+export type RunRow = Run & { period: string; start_date: string; end_date: string; idempotency_key: string };
+
+export type FlaggedRecord = { source: "Sales" | "Project Delivery" | "People Ops"; id: string; valid: boolean; errors: string[]; warnings: string[] };
+
 const RUN_COLUMNS = "run_id, status, started_at, finished_at, warnings_count, error";
+
+const DEPARTMENTS: Department[] = ["sales", "project_delivery", "people_ops"];
+const PRIORITIES = ["high", "medium", "low"] as const;
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const dept = (v: unknown) => {
+  const d = text(v)?.toLowerCase().replace(/[\s-]+/g, "_");
+  return DEPARTMENTS.includes(d as Department) ? (d as Department) : null;
+};
+
+function normaliseInsights(raw: RawInsights): Insights {
+  const risks = arr(raw.risks).flatMap((r): Risk[] => {
+    if (typeof r === "string") return text(r) ? [{ department: null, title: r.trim(), evidence: null }] : [];
+    const o = (r ?? {}) as Record<string, unknown>;
+    const title = text(o.title) ?? text(o.risk) ?? text(o.description);
+    return title ? [{ department: dept(o.department), title, evidence: text(o.evidence) }] : [];
+  });
+  const recommended_actions = arr(raw.recommended_actions).flatMap((a): Action[] => {
+    if (typeof a === "string") return text(a) ? [{ department: null, action: a.trim(), priority: null }] : [];
+    const o = (a ?? {}) as Record<string, unknown>;
+    const action = text(o.action) ?? text(o.title) ?? text(o.description);
+    const p = text(o.priority)?.toLowerCase();
+    return action ? [{ department: dept(o.department), action, priority: PRIORITIES.find((x) => x === p) ?? null }] : [];
+  });
+  const data_quality_warnings = arr(raw.data_quality_warnings).map((w) => (typeof w === "string" ? w : text((w as Record<string, unknown>)?.warning) ?? JSON.stringify(w)));
+  return { executive_summary: text(raw.executive_summary), risks, recommended_actions, data_quality_warnings, model: raw.model };
+}
 
 function client() {
   const url = process.env.SUPABASE_URL;
@@ -78,8 +123,8 @@ function client() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
-// Reads the latest completed run for the period and everything saved against it.
-export async function getReport(idempotencyKey: string): Promise<Report> {
+// Reads the latest completed run for the period and everything saved against it; cached per request.
+export const getReport = cache(async (idempotencyKey: string): Promise<Report> => {
   const db = client();
 
   const [completed, latest] = await Promise.all([
@@ -96,7 +141,7 @@ export async function getReport(idempotencyKey: string): Promise<Report> {
     db.from("sales_metrics").select("*").eq("run_id", run.run_id).maybeSingle<SalesMetrics>(),
     db.from("project_metrics").select("*").eq("run_id", run.run_id).maybeSingle<ProjectMetrics>(),
     db.from("people_metrics").select("*").eq("run_id", run.run_id).maybeSingle<PeopleMetrics>(),
-    db.from("ai_insights").select("executive_summary, risks, recommended_actions, data_quality_warnings, model").eq("run_id", run.run_id).maybeSingle<Insights>(),
+    db.from("ai_insights").select("executive_summary, risks, recommended_actions, data_quality_warnings, model").eq("run_id", run.run_id).maybeSingle<RawInsights>(),
   ]);
   for (const [name, res] of [["sales_metrics", sales], ["project_metrics", projects], ["people_metrics", people]] as const) {
     if (res.error) throw new Error(`Could not read ${name}: ${res.error.message}`);
@@ -108,8 +153,38 @@ export async function getReport(idempotencyKey: string): Promise<Report> {
     sales: sales.data,
     projects: projects.data,
     people: people.data,
-    insights: insights.data,
+    insights: insights.data ? normaliseInsights(insights.data) : null,
     // A missing insights table or row must not hide the metrics.
     insightsError: insights.error ? insights.error.message : null,
   };
+});
+
+// Every warning shown for a report: the three metrics rows plus Claude's data quality notes.
+export function warningCount(r: Report) {
+  return (r.sales?.warnings.length ?? 0) + (r.projects?.warnings.length ?? 0) + (r.people?.warnings.length ?? 0) + (r.insights?.data_quality_warnings.length ?? 0);
+}
+
+// Latest runs across all periods, newest first.
+export async function getRuns(limit = 50): Promise<RunRow[]> {
+  const { data, error } = await client().from("runs").select(`${RUN_COLUMNS}, period, start_date, end_date, idempotency_key`).order("started_at", { ascending: false }).limit(limit);
+  if (error) throw new Error(`Could not read runs: ${error.message}`);
+  return (data ?? []) as RunRow[];
+}
+
+// Stored source rows that are invalid or carry warnings. The tables are small, so filter here.
+export async function getFlaggedRecords(): Promise<FlaggedRecord[]> {
+  const db = client();
+  const sources = [
+    ["Sales", "sales_records", "lead_id"],
+    ["Project Delivery", "project_records", "project_id"],
+    ["People Ops", "people_records", "employee_id"],
+  ] as const;
+  const results = await Promise.all(sources.map(([, table, id]) => db.from(table).select(`${id}, valid, errors, warnings`)));
+  return results.flatMap((res, i) => {
+    const [source, table, id] = sources[i];
+    if (res.error) throw new Error(`Could not read ${table}: ${res.error.message}`);
+    return (res.data as unknown as Record<string, unknown>[])
+      .map((r) => ({ source, id: String(r[id]), valid: Boolean(r.valid), errors: arr(r.errors).map(String), warnings: arr(r.warnings).map(String) }))
+      .filter((r) => !r.valid || r.errors.length || r.warnings.length);
+  });
 }
