@@ -1,6 +1,8 @@
 // Mirrors calculate_reporting_period.js in n8n, so the dashboard looks up the same idempotency_key.
 
+// The brief runs every report as if today were 30 Jun 2026; source data starts 1 Jan 2025.
 export const REFERENCE_DATE = "2026-06-30";
+export const DATA_START = "2025-01-01";
 
 export const PRESETS = {
   last_30_days: { label: "Last 30 days", start: "2026-05-31" },
@@ -25,6 +27,15 @@ export function isDate(s: unknown): s is string {
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+// Why a custom range is not allowed, or null when it is fine.
+export function customRangeError(start: unknown, end: unknown): string | null {
+  if (!isDate(start) || !isDate(end)) return "A custom period needs a real start and end date.";
+  if (start > end) return "The end date must be on or after the start date.";
+  if (end > REFERENCE_DATE) return "The end date can't be after 30 Jun 2026, the report's reference date.";
+  if (start < DATA_START) return "The start date can't be before 1 Jan 2025, when the source data starts.";
+  return null;
+}
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 // Returns the period from the URL, or an error message for a bad custom range.
@@ -34,8 +45,8 @@ export function parsePeriod(params: Record<string, string | string[] | undefined
   if (key === "custom") {
     const start = one(params.start);
     const end = one(params.end);
-    if (!isDate(start) || !isDate(end)) return { error: "A custom period needs a real start and end date." };
-    if (start > end) return { error: "The end date must be on or after the start date." };
+    const error = customRangeError(start, end);
+    if (error || !start || !end) return { error: error ?? "A custom period needs a real start and end date." };
     return { period: { period: "custom", label: "Custom range", start_date: start, end_date: end, idempotency_key: `${start}_${end}` } };
   }
 

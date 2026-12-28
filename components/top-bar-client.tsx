@@ -4,12 +4,13 @@ import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import { differenceInCalendarDays, format } from "date-fns";
 import type { DateRange } from "react-day-picker";
-import { CalendarRange, Download, RefreshCw } from "lucide-react";
+import { CalendarRange, ChevronDown, Download, RefreshCw } from "lucide-react";
 import { runReport, type RunState } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { REFERENCE_DATE } from "@/lib/period";
+import { DATA_START, REFERENCE_DATE } from "@/lib/period";
 import { cn } from "@/lib/utils";
 
 // Source data runs from Jan 2025 to the reference date, so the calendar stops there.
@@ -18,7 +19,7 @@ const toDate = (s: string) => {
   return new Date(y, m - 1, d);
 };
 const toIso = (d: Date) => format(d, "yyyy-MM-dd");
-const FIRST_DAY = toDate("2025-01-01");
+const FIRST_DAY = toDate(DATA_START);
 const LAST_DAY = toDate(REFERENCE_DATE);
 
 const SHORTCUTS: [string, string, string][] = [
@@ -29,7 +30,7 @@ const SHORTCUTS: [string, string, string][] = [
   ["Q1 2026", "2026-01-01", "2026-03-31"],
   ["Q2 2026", "2026-04-01", "2026-06-30"],
   ["All of 2025", "2025-01-01", "2025-12-31"],
-  ["All data", "2025-01-01", REFERENCE_DATE],
+  ["All data", DATA_START, REFERENCE_DATE],
 ];
 
 // Custom range in a side sheet with a range calendar; Apply puts the range in the URL.
@@ -60,7 +61,7 @@ export function CustomRange({ path, active, start, end }: { path: string; active
         }
       }}
     >
-      <SheetTrigger render={<Button variant={active ? "default" : "outline"} className="rounded-full" />}>
+      <SheetTrigger render={<Button variant={active ? "default" : "outline"} />}>
         <CalendarRange data-icon="inline-start" /> Custom range
       </SheetTrigger>
       <SheetContent side="right" className="w-full gap-0 sm:max-w-md">
@@ -74,7 +75,7 @@ export function CustomRange({ path, active, start, end }: { path: string; active
             {(["From", "To"] as const).map((k) => {
               const d = k === "From" ? range?.from : range?.to;
               return (
-                <div key={k} className={cn("rounded-xl border p-3", d && "border-primary/40 bg-primary/5")}>
+                <div key={k} className={cn("rounded-sm border p-3", d && "border-primary/40 bg-primary/5")}>
                   <p className="text-xs text-muted-foreground">{k}</p>
                   <p className={cn("text-sm font-medium", !d && "text-muted-foreground")}>{label(d)}</p>
                 </div>
@@ -92,7 +93,7 @@ export function CustomRange({ path, active, start, end }: { path: string; active
             startMonth={FIRST_DAY}
             endMonth={LAST_DAY}
             disabled={[{ before: FIRST_DAY }, { after: LAST_DAY }]}
-            className="w-full rounded-xl border [--cell-size:--spacing(10)]"
+            className="w-full rounded-sm border [--cell-size:--spacing(10)]"
             classNames={{ root: "w-full" }}
           />
 
@@ -102,7 +103,7 @@ export function CustomRange({ path, active, start, end }: { path: string; active
               {SHORTCUTS.map(([name, from, to]) => {
                 const on = range?.from && range?.to && toIso(range.from) === from && toIso(range.to) === to;
                 return (
-                  <Button key={name} size="sm" variant={on ? "default" : "outline"} className="rounded-full" onClick={() => pick(from, to)}>
+                  <Button key={name} size="sm" variant={on ? "default" : "outline"} onClick={() => pick(from, to)}>
                     {name}
                   </Button>
                 );
@@ -133,21 +134,34 @@ export function CustomRange({ path, active, start, end }: { path: string; active
   );
 }
 
-// Downloads the period's metrics and warnings as CSV, built in the browser from what the page shows.
-export function ExportCsvButton({ rows, filename, disabled }: { rows: string[][]; filename: string; disabled: boolean }) {
-  const csv = () => {
+export type ExportFile = { label: string; hint: string; rows: string[][]; filename: string };
+
+// Export dropdown: each choice downloads its own CSV, built in the browser from the loaded report.
+export function ExportMenu({ files, disabled }: { files: ExportFile[]; disabled: boolean }) {
+  const download = (f: ExportFile) => {
     const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const blob = new Blob([rows.map((r) => r.map(quote).join(",")).join("\n")], { type: "text/csv" });
+    // The BOM makes Excel read the file as UTF-8, so characters like "–" or "×" don't turn into junk.
+    const blob = new Blob(["\uFEFF" + f.rows.map((r) => r.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = filename;
+    a.download = f.filename;
     a.click();
     URL.revokeObjectURL(a.href);
   };
   return (
-    <Button variant="outline" size="sm" disabled={disabled} onClick={csv}>
-      <Download data-icon="inline-start" /> Export CSV
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+        <Download data-icon="inline-start" /> Export CSV <ChevronDown data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        {files.map((f) => (
+          <DropdownMenuItem key={f.label} disabled={f.rows.length < 2} onClick={() => download(f)} className="flex-col items-start gap-0.5 px-3 py-2.5">
+            <span className="text-sm font-medium">{f.label}</span>
+            <span className="text-xs text-muted-foreground">{f.rows.length < 2 ? "Nothing to export for this period" : f.hint}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
